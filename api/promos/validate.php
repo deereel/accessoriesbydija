@@ -61,13 +61,46 @@ try {
     $type = strtolower($promo['type']) === 'percent' ? 'percent' : 'amount';
     $value = (float)$promo['value'];
 
+    // Determine the discount base: exclude sale-slashed products when cart items are provided.
+    // Promo codes must not affect products whose price is already slashed with a sale option.
+    $discountBase = $subtotal;
+    $items = isset($input['items']) && is_array($input['items']) ? $input['items'] : [];
+    if (!empty($items)) {
+        $itemIds = array_unique(array_map('intval', array_column($items, 'product_id')));
+        $itemIds = array_values(array_filter($itemIds, function ($id) { return $id > 0; }));
+        $saleStatus = [];
+        if (!empty($itemIds)) {
+            $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
+            $sStmt = $pdo->prepare("SELECT id, is_on_sale, sale_end_date FROM products WHERE id IN ($placeholders)");
+            $sStmt->execute($itemIds);
+            foreach ($sStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $saleStatus[$row['id']] = $row;
+            }
+        }
+        $now = date('Y-m-d H:i:s');
+        $regularSubtotal = 0.0;
+        foreach ($items as $item) {
+            $price = isset($item['price']) ? (float)$item['price'] : 0.0;
+            $qty = isset($item['quantity']) ? (int)$item['quantity'] : 0;
+            $itemTotal = $price * $qty;
+            $pid = intval($item['product_id'] ?? 0);
+            $isOnSale = !empty($saleStatus[$pid]['is_on_sale']);
+            $saleEndDate = $saleStatus[$pid]['sale_end_date'] ?? null;
+            $isActiveSale = $isOnSale && ($saleEndDate === null || $saleEndDate === '' || $saleEndDate >= $now);
+            if (!$isActiveSale) {
+                $regularSubtotal += $itemTotal;
+            }
+        }
+        $discountBase = $regularSubtotal;
+    }
+
     $discount = 0.0;
     if ($type === 'percent') {
         if ($value <= 0) {
             echo json_encode(['success' => false, 'message' => 'Invalid promo value']);
             exit;
         }
-        $discount = round($subtotal * ($value / 100.0), 2);
+        $discount = round($discountBase * ($value / 100.0), 2);
         $maxCap = isset($promo['max_discount']) ? (float)$promo['max_discount'] : 0.0;
         if ($maxCap > 0 && $discount > $maxCap) {
             $discount = $maxCap;
@@ -76,9 +109,9 @@ try {
         $discount = max(0.0, $value);
     }
 
-    // Ensure discount does not exceed subtotal
-    if ($discount > $subtotal) {
-        $discount = $subtotal;
+    // Ensure discount does not exceed the discount base
+    if ($discount > $discountBase) {
+        $discount = $discountBase;
     }
 
     echo json_encode([

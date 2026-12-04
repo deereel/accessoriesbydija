@@ -575,7 +575,7 @@ include 'includes/header.php';
                 const response = await fetch('/api/promo/validate.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code, subtotal: parseFloat((document.getElementById('subtotal-display')?.textContent || '£0').replace(/[^0-9.]/g,'')) || 0, csrf_token: csrfToken })
+                    body: JSON.stringify({ code, subtotal: parseFloat((document.getElementById('subtotal-display')?.textContent || '£0').replace(/[^0-9.]/g,'')) || 0, items: __currentCartItems, csrf_token: csrfToken })
                 });
                 
                 const data = await response.json();

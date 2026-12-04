@@ -84,13 +84,15 @@ try {
     $address_id = $data['address_id'] ?? null;
     $cart_items = [];
     $subtotal = 0;
+    $regularSubtotal = 0;
     $country = null;
     $guest_addr = null;
 
     // Fetch cart items and determine country
     if ($customer_id) {
         // Logged-in customer: fetch from database
-        $stmt = $pdo->prepare("SELECT c.id, c.product_id, c.quantity, c.material_id, c.variation_id, c.size_id, COALESCE(c.selected_price, pv.price_adjustment, p.price) as price, p.name, p.sku,
+        $stmt = $pdo->prepare("SELECT c.id, c.product_id, c.quantity, c.material_id, c.variation_id, c.size_id,                                COALESCE(c.selected_price, pv.price_adjustment, p.price) as price, p.name, p.sku,
+                               p.is_on_sale, p.sale_price, p.sale_end_date,
                                m.name as material_name, pv.color, pv.adornment, vs.size, pv.tag as variation_tag
                                FROM cart c
                                JOIN products p ON c.product_id = p.id
@@ -143,6 +145,27 @@ try {
         
         $cart_items = $data['cart_items'];
         $country = $guest_addr['country'];
+
+        // Enrich guest cart items with sale status so promos exclude sale products
+        $guestProductIds = array_unique(array_map('intval', array_column($cart_items, 'product_id')));
+        $guestProductIds = array_values(array_filter($guestProductIds, function ($id) { return $id > 0; }));
+        $guestSaleStatus = [];
+        if (!empty($guestProductIds)) {
+            $placeholders = implode(',', array_fill(0, count($guestProductIds), '?'));
+            $gsStmt = $pdo->prepare("SELECT id, is_on_sale, sale_end_date FROM products WHERE id IN ($placeholders)");
+            $gsStmt->execute($guestProductIds);
+            foreach ($gsStmt->fetchAll(PDO::FETCH_ASSOC) as $gsRow) {
+                $guestSaleStatus[$gsRow['id']] = $gsRow;
+            }
+        }
+        foreach ($cart_items as &$item) {
+            $pid = intval($item['product_id'] ?? 0);
+            if (isset($guestSaleStatus[$pid])) {
+                $item['is_on_sale'] = $guestSaleStatus[$pid]['is_on_sale'];
+                $item['sale_end_date'] = $guestSaleStatus[$pid]['sale_end_date'];
+            }
+        }
+        unset($item);
     }
 
     if (empty($cart_items)) {
@@ -174,7 +197,19 @@ try {
             exit;
         }
 
-        $subtotal += $price * $qty;
+        $itemTotal = $price * $qty;
+        $subtotal += $itemTotal;
+
+        // Track subtotal of non-sale items only; promos must not discount sale-slashed products
+        $isOnSale = !empty($item['is_on_sale']);
+        $saleEndDate = $item['sale_end_date'] ?? null;
+        $isActiveSale = $isOnSale && ($saleEndDate === null || $saleEndDate === '' || $saleEndDate >= date('Y-m-d H:i:s'));
+
+        if ($isActiveSale) {
+            // Sale item: excluded from promo discount base
+        } else {
+            $regularSubtotal += $itemTotal;
+        }
     }
 
     // Validate stock availability for all items before proceeding
@@ -289,7 +324,7 @@ try {
             exit;
         }
         
-        // Check minimum order amount
+        // Check minimum order amount against the full order subtotal
         $min_order = floatval($promo['min_order_amount'] ?? 0);
         if ($min_order > 0 && $subtotal < $min_order) {
             http_response_code(400);
@@ -297,23 +332,25 @@ try {
             exit;
         }
         
-        // Calculate server-side discount
+        // Calculate server-side discount on non-sale items only.
+        // Promo codes must not affect products whose price is already slashed with a sale option.
+        $discountBase = $regularSubtotal;
         $type = $promo['type'];
         $value = floatval($promo['value']);
         $max_discount = isset($promo['max_discount']) && $promo['max_discount'] ? floatval($promo['max_discount']) : null;
         
         if ($type === 'percent') {
-            $discount = ($subtotal * ($value / 100.0));
+            $discount = ($discountBase * ($value / 100.0));
             if ($max_discount && $discount > $max_discount) {
                 $discount = $max_discount;
             }
         } else {
             // Fixed amount discount
-            $discount = min($value, $subtotal);
+            $discount = min($value, $discountBase);
         }
         
-        // Cap discount to subtotal
-        $discount = round(min($discount, $subtotal), 2);
+        // Cap discount to the non-sale subtotal
+        $discount = round(min($discount, $discountBase), 2);
         $promo_id = $promo['id'];
         
         // Verify client-provided discount matches server calculation (within tolerance for rounding)
