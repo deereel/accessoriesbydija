@@ -44,16 +44,15 @@
                 <p>Subscribe for exclusive offers and new arrivals</p>
                 <form class="newsletter-form" id="newsletterForm">
                     <div class="newsletter-input-group">
-                        <input type="email" name="email" placeholder="Your email address" required>
+                        <input type="email" name="email" placeholder="accessoriesbydija@gmail.com" required>
                         <button type="submit" class="btn btn-primary">Subscribe</button>
                     </div>
                     <div id="newsletterMessage" class="newsletter-message" style="display: none;"></div>
                 </form>
                 <div class="social-links">
-                    <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-                    <a href="#" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
-                    <a href="#" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
-                    <a href="#" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>
+                    <a href="https://www.instagram.com/accessoriesbydija" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+                    <a href="https://www.facebook.com/profile.php?id=61565070686012#" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
+                    <a href="https://www.tiktok.com/@accessoriesbydija?lang=en" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
                 </div>
                 <div class="payment-icons">
                     <i class="fab fa-cc-visa"></i>
@@ -100,7 +99,32 @@
         }
     });
     </script>
+<a href="https://wa.me/+447823794582" target="_blank" rel="noopener noreferrer" class="whatsapp-float" aria-label="Chat on WhatsApp"><i class="fab fa-whatsapp"></i></a>
 <button class="scroll-top" id="scrollTopBtn" aria-label="Scroll to top">↑</button>
+<style>
+.whatsapp-float {
+    position: fixed;
+    right: 18px;
+    bottom: 76px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #25D366;
+    color: #fff;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2000;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+    font-size: 22px;
+    text-decoration: none;
+}
+.whatsapp-float:hover {
+    background: #1ebe57;
+}
+</style>
     <script>
     (function(){
         const btn = document.getElementById('scrollTopBtn');
